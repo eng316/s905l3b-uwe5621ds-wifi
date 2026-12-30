@@ -1,6 +1,6 @@
 # 中兴 B860AV3.2-M / B860AV3.1-M2（S905L3B）刷 Armbian 后 UWE5621DS WiFi 热重启失效的排查与修复（附 DT 根治）
 
-> 本项目源码/脚本/DTB/补丁已开源：https://github.com/eng316/m302a-uwe5621ds-wifi
+> 本项目源码/脚本/DTB/补丁已开源：https://github.com/eng316/s905l3b-uwe5621ds-wifi
 >
 > 实测机顶盒：中兴 B860AV3.2-M / B860AV3.1-M2（Amlogic S905L3B/GXLX2，WiFi 芯片 UNISOC UWE5621DS）
 > 系统：使用 `s905l3b-m302a` 的 Armbian 镜像（DTB：`meson-gxl-s905l3b-m302a-v2.dtb`）

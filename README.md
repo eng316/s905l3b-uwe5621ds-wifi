@@ -6,9 +6,9 @@
 ## 这是什么
 
 > 说明：实测机为中兴 B860AV3.2-M / B860AV3.1-M2（S905L3），但用的是 `s905l3b-m302a` 的 Armbian 镜像，
-> 因此仓库名、DTB 文件名与部分路径仍带 m302a 字样。
+> 因此 DTB 文件名与部分路径仍带 m302a 字样。
 
-> 仓库地址：https://github.com/eng316/m302a-uwe5621ds-wifi
+> 仓库地址：https://github.com/eng316/s905l3b-uwe5621ds-wifi
 
 一台刷了 Armbian（`s905l3b-m302a` 镜像）的中兴 B860AV3.2-M / B860AV3.1-M2 机顶盒，WiFi 芯片是 UWE5621DS。**断电冷启动 WiFi 正常，普通 `reboot` 热重启后 WiFi 驱动加载失败**，必须拔电才能恢复。本仓库记录了完整的排查过程、根因，以及可直接复用的修复文件：
 
@@ -55,8 +55,8 @@
 在盒子（Armbian，root）上：
 
 ```bash
-git clone https://github.com/eng316/m302a-uwe5621ds-wifi.git
-cd m302a-uwe5621ds-wifi
+git clone https://github.com/eng316/s905l3b-uwe5621ds-wifi.git
+cd s905l3b-uwe5621ds-wifi
 sudo sh scripts/install.sh
 sudo reboot
 ```
