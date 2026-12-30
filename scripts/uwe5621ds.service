@@ -1,0 +1,14 @@
+[Unit]
+Description=Load UWE5621DS WiFi driver (boot-loop guarded)
+After=local-fs.target systemd-udev-settle.service ssh.service
+ConditionPathExists=/usr/local/sbin/uwe5621ds-load.sh
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 10
+ExecStart=/usr/local/sbin/uwe5621ds-load.sh
+TimeoutStartSec=60
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+*.o
+*.ko
+*.cmd
+*.mod
+*.mod.c
+!driver/sprdwl_ng.mod.c
+*.order
+Module.symvers
+.tmp_versions/
+*.swp
+*~
+.DS_Store

@@ -1,0 +1,39 @@
+--- a/unisocwifi/main.c	2026-12-26 12:27:19.000000000 +0800
++++ b/unisocwifi/main.c	2026-12-30 09:50:40.768616328 +0800
+@@ -835,6 +835,20 @@
+ 	return 0;
+ }
+ 
++/*
++ * Linux >= 6.18: the core no longer forwards the SIOCDEVPRIVATE range to
++ * ndo_do_ioctl; it only calls ndo_siocdevprivate.  The legacy handler
++ * reads its private command buffer from req->ifr_data, so passing the
++ * original ifreq straight through keeps the userspace ABI unchanged.
++ * (The void __user *data argument is NULL for this ioctl family.)
++ */
++static int sprdwl_ioctl_siocdevprivate(struct net_device *ndev,
++				       struct ifreq *ifr,
++				       void __user *data, int cmd)
++{
++	return sprdwl_ioctl(ndev, ifr, cmd);
++}
++
+ static bool mc_address_changed(struct net_device *ndev)
+ {
+ 	struct sprdwl_vif *vif = netdev_priv(ndev);
+@@ -963,6 +977,10 @@
+ 	.ndo_get_stats = sprdwl_get_stats,
+ 	.ndo_tx_timeout = sprdwl_tx_timeout,
+ 	.ndo_do_ioctl = sprdwl_ioctl,
++	/* Linux >= 6.18 routes SIOCDEVPRIVATE..+15 exclusively to
++	 * ndo_siocdevprivate; keep the private ioctls (e.g. SETSUSPENDMODE)
++	 * reachable by forwarding to the legacy handler. */
++	.ndo_siocdevprivate = sprdwl_ioctl_siocdevprivate,
+ 	.ndo_set_mac_address = sprdwl_set_mac,
+ };
+ 
+@@ -1709,4 +1727,3 @@
+ #else
+ const unsigned int tcp_ack_drop_enable;
+ #endif
+-

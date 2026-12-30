@@ -1,0 +1,27 @@
+--- a/unisocwifi/cmdevt.c	2026-12-26 12:27:19.000000000 +0800
++++ b/unisocwifi/cmdevt.c	2026-12-30 10:18:49.061628085 +0800
+@@ -3218,6 +3218,11 @@
+ 	/* wfd_notifier_call_chain(WIFI_EVENT_WFD_RATE, (void *)(unsigned long)wfd_rate); */
+ }
+ 
++unsigned int force_awake;
++module_param(force_awake, uint, 0644);
++MODULE_PARM_DESC(force_awake,
++		 "Always deny firmware sleep requests (0=default, 1=stay awake)");
++
+ int sprdwl_fw_power_down_ack(struct sprdwl_priv *priv, u8 ctx_id)
+ {
+ 	struct sprdwl_msg_buf *msg;
+@@ -3250,6 +3255,12 @@
+ 		p->value = 0;
+ 		intf->fw_power_down = 0;
+ 		intf->fw_awake = 1;
++	} else if (force_awake) {
++		/* Latency tuning: always deny the firmware's sleep request.
++		 * Firmware stays awake -> AP delivers frames immediately. */
++		p->value = 0;
++		intf->fw_power_down = 0;
++		intf->fw_awake = 1;
+ 	} else {
+ 		p->value = 1;
+ 		intf->fw_power_down = 1;
