@@ -1,5 +1,7 @@
 # 魔百盒 M302A（S905L3B）刷 Armbian 后 UWE5621DS WiFi 热重启失效的排查与修复（附 DT 根治）
 
+> 本项目源码/脚本/DTB/补丁已开源：https://github.com/eng316/m302a-uwe5621ds-wifi
+>
 > 机型：魔百盒 M302A（Amlogic S905L3B/GXLX2，WiFi 芯片 UNISOC UWE5621DS）
 > 系统：Armbian 27.02.0（Debian 12 bookworm），内核 6.18.71-ophub
 > 问题：断电冷启动 WiFi 正常；普通 `reboot` 热重启后 WiFi 驱动加载失败，必须拔电才能恢复

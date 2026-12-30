@@ -5,6 +5,8 @@
 
 ## 这是什么
 
+> 仓库地址：https://github.com/eng316/m302a-uwe5621ds-wifi
+
 一台刷了 Armbian 的魔百盒 M302A，WiFi 芯片是 UWE5621DS。**断电冷启动 WiFi 正常，普通 `reboot` 热重启后 WiFi 驱动加载失败**，必须拔电才能恢复。本仓库记录了完整的排查过程、根因，以及可直接复用的修复文件：
 
 1. **热重启修复**：DTB 修正 + 开机加载脚本（已成对验证冷启动/热重启均可自动恢复）；
@@ -50,7 +52,7 @@
 在盒子（Armbian，root）上：
 
 ```bash
-git clone <本仓库地址> m302a-uwe5621ds-wifi
+git clone https://github.com/eng316/m302a-uwe5621ds-wifi.git
 cd m302a-uwe5621ds-wifi
 sudo sh scripts/install.sh
 sudo reboot
