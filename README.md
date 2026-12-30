@@ -1,13 +1,16 @@
-# 魔百盒 M302A（S905L3B）UWE5621DS WiFi 热重启失效修复与调优
+# 中兴 B860AV3.2-M / B860AV3.1-M2（S905L3B）UWE5621DS WiFi 热重启失效修复与调优
 
-> 机型：魔百盒 M302A（Amlogic S905L3B / GXLX2，WiFi 芯片 UNISOC UWE5621DS）
-> 系统：Armbian 27.02.0（Debian 12 bookworm），内核 `6.18.71-ophub`
+> 实测机顶盒：**中兴 B860AV3.2-M / B860AV3.1-M2**（Amlogic S905L3B / GXLX2，WiFi 芯片 UNISOC UWE5621DS）
+> 系统：Armbian 27.02.0（Debian 12 bookworm），内核 `6.18.71-ophub`；镜像与 DTB 使用 `s905l3b-m302a`（`meson-gxl-s905l3b-m302a-v2.dtb`）
 
 ## 这是什么
 
+> 说明：实测机为中兴 B860AV3.2-M / B860AV3.1-M2（S905L3），但用的是 `s905l3b-m302a` 的 Armbian 镜像，
+> 因此仓库名、DTB 文件名与部分路径仍带 m302a 字样。
+
 > 仓库地址：https://github.com/eng316/m302a-uwe5621ds-wifi
 
-一台刷了 Armbian 的魔百盒 M302A，WiFi 芯片是 UWE5621DS。**断电冷启动 WiFi 正常，普通 `reboot` 热重启后 WiFi 驱动加载失败**，必须拔电才能恢复。本仓库记录了完整的排查过程、根因，以及可直接复用的修复文件：
+一台刷了 Armbian（`s905l3b-m302a` 镜像）的中兴 B860AV3.2-M / B860AV3.1-M2 机顶盒，WiFi 芯片是 UWE5621DS。**断电冷启动 WiFi 正常，普通 `reboot` 热重启后 WiFi 驱动加载失败**，必须拔电才能恢复。本仓库记录了完整的排查过程、根因，以及可直接复用的修复文件：
 
 1. **热重启修复**：DTB 修正 + 开机加载脚本（已成对验证冷启动/热重启均可自动恢复）；
 2. **抖动/吞吐调优**：`rx_busy_poll_n=800` + 重编 `sprdwl_ng.ko`（附补丁），以及一份“为什么 104ms 尖峰消不掉”的完整实验记录。
