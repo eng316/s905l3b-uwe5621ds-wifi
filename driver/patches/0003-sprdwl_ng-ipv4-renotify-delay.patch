@@ -1,0 +1,107 @@
+--- a/unisocwifi/cfg80211.c	2026-12-29 22:00:05.000000000 +0800
++++ b/unisocwifi/cfg80211.c	2026-12-31 08:37:57.183008851 +0800
+@@ -2713,6 +2713,32 @@
+ 	sprdwl_queue_work(vif->priv, work);
+ }
+ 
++/* Delay after association before re-sending the IP-acquired notification.
++ * The firmware clears the registration asynchronously after the connection
++ * report on 2.4G; 500 ms is safely past that but still before the first
++ * ARP of a typical reconnect. */
++#define SPRDWL_IPV4_RENOTIFY_DELAY_MS	500
++
++static void sprdwl_ipv4_renotify_work(struct work_struct *work)
++{
++	struct delayed_work *dwork = to_delayed_work(work);
++	struct sprdwl_vif *vif = container_of(dwork, struct sprdwl_vif,
++					      ipv4_renotify_dwork);
++
++	sprdwl_renotify_ipv4(vif);
++}
++
++void sprdwl_init_ipv4_renotify(struct sprdwl_vif *vif)
++{
++	INIT_DELAYED_WORK(&vif->ipv4_renotify_dwork, sprdwl_ipv4_renotify_work);
++}
++
++void sprdwl_schedule_ipv4_renotify(struct sprdwl_vif *vif)
++{
++	mod_delayed_work(system_wq, &vif->ipv4_renotify_dwork,
++			 msecs_to_jiffies(SPRDWL_IPV4_RENOTIFY_DELAY_MS));
++}
++
+ void sprdwl_report_connection(struct sprdwl_vif *vif,
+ 					struct sprdwl_connect_info *conn_info,
+ 					u8 status_code)
+@@ -2974,8 +3000,10 @@
+ 		    state == SPRDWL_CONNECTING ?
+ 			"connect" : "roam", vif->ssid, vif->bssid);
+ 	if (vif->wdev.iftype == NL80211_IFTYPE_STATION ||
+-	    vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)
++	    vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT) {
+ 		sprdwl_renotify_ipv4(vif);
++		sprdwl_schedule_ipv4_renotify(vif);
++	}
+ 	return;
+ err:
+ 	if (bss)
+--- a/unisocwifi/main.c	2026-12-30 09:50:40.000000000 +0800
++++ b/unisocwifi/main.c	2026-12-31 08:38:13.537001797 +0800
+@@ -327,6 +327,7 @@
+ {
+ 	struct sprdwl_vif *vif = netdev_priv(ndev);
+ 
++	cancel_delayed_work_sync(&vif->ipv4_renotify_dwork);
+ 	sprdwl_uninit_fw(vif);
+ }
+ 
+@@ -1018,6 +1019,13 @@
+ 
+ 			sprdwl_notify_ip(vif->priv, vif->ctx_id, SPRDWL_IPV4,
+ 					 (u8 *)&ifa->ifa_address);
++			/*
++			 * The firmware may wipe this registration right after
++			 * the association completes (2.4G race); re-send once
++			 * after it settles.  Never send the firmware command
++			 * from here - the notifier may run in softirq.
++			 */
++			sprdwl_schedule_ipv4_renotify(vif);
+ 		}
+ 
+ 		break;
+@@ -1456,6 +1464,7 @@
+ 	vif = netdev_priv(ndev);
+ 	vif->ndev = ndev;
+ 	sprdwl_init_vif(priv, vif, name);
++	sprdwl_init_ipv4_renotify(vif);
+ 
+ 	/* initialize wdev stuff */
+ 	wdev = &vif->wdev;
+--- a/unisocwifi/sprdwl.h	2026-12-26 12:27:19.000000000 +0800
++++ b/unisocwifi/sprdwl.h	2026-12-31 08:37:50.771619579 +0800
+@@ -144,6 +144,15 @@
+ #endif
+ 	bool has_rand_mac;
+ 	u8 random_mac[ETH_ALEN];
++
++	/*
++	 * Marlin3E firmware clears the WIFI_CMD_NOTIFY_IP_ACQUIRED
++	 * registration shortly after association completes (2.4G race) and
++	 * drops broadcast/ARP frames until the host notifies again.  The
++	 * re-notify at connection-report time can therefore be too early;
++	 * queue one more notification after the firmware has settled.
++	 */
++	struct delayed_work ipv4_renotify_dwork;
+ };
+ 
+ enum sprdwl_hw_type {
+@@ -403,6 +412,9 @@
+ struct wireless_dev *sprdwl_add_iface(struct sprdwl_priv *priv,
+ 				      const char *name,
+ 				      enum nl80211_iftype type, u8 *addr);
++
++void sprdwl_init_ipv4_renotify(struct sprdwl_vif *vif);
++void sprdwl_schedule_ipv4_renotify(struct sprdwl_vif *vif);
+ int sprdwl_del_iface(struct sprdwl_priv *priv, struct sprdwl_vif *vif);
+ struct sprdwl_priv *sprdwl_core_create(enum sprdwl_hw_type type,
+ 				       struct sprdwl_if_ops *ops);

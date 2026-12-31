@@ -19,6 +19,7 @@
 
 - 本机 UWE5621DS 的电源/复位使能脚是 **GPIOX_6（GPIO 85）**，但 mainline `meson-gxl-s905l3b-m302a-v2.dtb` 的 `sdio-pwrseq` 复位脚写的是 **GPIOX_12（91）**（DTB 注释写明是给 Realtek RTL8189FTV 用的）→ 热重启时芯片从未真正断电复位，驱动加载报 `sdio pt read fail ret:-19`（`card_dump_flag` 闩锁）或卡在 `check_cp_ready sync=0xf0f0f0f2`。
 - 修复：把 DTB 的复位脚改回 GPIOX_6 并加上电/断电延时；再加一个开机脚本做 `GPIO85 断电 → SDIO 重枚举 → modprobe` 双保险。
+- 后续还发现并修复了 **2.4G 下 ARP/广播丢失**：Marlin3E 固件每次关联后会丢掉广播帧直到主机重发 `WIFI_CMD_NOTIFY_IP_ACQUIRED`，2.4G 存在时序竞态（5G 正常）。驱动补丁 0003 在关联/获取 IP 后延迟 500ms 重发通知。详见文章 5.6 节。
 
 完整分析见 [docs/fix-article.md](docs/fix-article.md)。
 

@@ -401,6 +401,20 @@ options uwe5621_bsp_sdio sdio_host=d0070000.mmc rx_busy_poll_n=800
 - 重启偶发卡死在开机 mmc 重枚举环节（低概率，与本调优无关），物理断电 10 秒即可恢复；
 - 频繁硬重启会让 AP 挂起旧 MAC（关联成功但握手无数据帧），日常用真实 MAC；被挂起时临时换随机克隆 MAC 自救（见 5.2 ④）。
 
+### 5.6 后续修复：2.4G 下 ARP 广播丢失（固件 IP 通知竞态）
+
+热重启问题解决后，又发现一个怪现象：盒子连 **2.4G** 时，其它有线机器 `ssh 192.168.3.12` 连不上，而连 5G 时正常。抓包发现 2.4G 下主机发出的 ARP 广播请求（`who-has 192.168.3.12`）**根本到不了盒子的 wlan0**（盒子收到的广播/组播帧为 0），但单播（静态 ARP 后）正常；`power_save=off`、`SETSUSPENDMODE 0` 都无效，5G 完全正常。
+
+根因在驱动源码 `unisocwifi/cfg80211.c` 的注释里写得很明白：
+
+> Marlin3E CP2 每次关联都会清掉 `WIFI_CMD_NOTIFY_IP_ACQUIRED` 登记的 IP，并丢弃收到的广播帧，直到主机重新通知。
+
+驱动原本在分配 IPv4 时（`inetaddr` 的 `NETDEV_UP`）和连接上报时（`sprdwl_report_connection` → `sprdwl_renotify_ipv4`）发送通知；但 2.4G 下固件在关联完成后**异步清理**，把通知冲掉了（5G 时序恰好没踩中）。验证：2.4G 已连接状态下手工执行 `ip addr del 192.168.3.12/24 dev wlan0; ip addr add 192.168.3.12/24 dev wlan0` 触发一次 `NETDEV_UP` → 通知重发，主机不设静态 ARP 立刻 ARP 成功、ping 3/3、22 端口通。
+
+**修复**（驱动补丁 `0003-sprdwl_ng-ipv4-renotify-delay.patch`）：在 `struct sprdwl_vif` 增加一个 `delayed_work`，在连接成功和 `NETDEV_UP` 通知后再**延迟 500ms 重发一次** IP 通知（`mod_delayed_work(system_wq, …, msecs_to_jiffies(500))`），覆盖固件关联后异步清理的时间窗；`ndo_uninit` 里 `cancel_delayed_work_sync` 防悬空。重编 `sprdwl_ng.ko` 后，2.4G 连续重启（开机自动连 2.4G、不做任何手工操作）主机的动态 ARP 都能自动解析成功、SSH 正常，5G 也正常。
+
+（另：该 AP 在盒子硬重启后会短暂“挂起”刚断开的真实 MAC，表现为关联成功但握手数据帧被丢；等几分钟自愈，或临时用随机克隆 MAC 重连。）
+
 ---
 
 ## 六、注意事项

@@ -159,3 +159,47 @@
 - NM zZ：band=a、bssid=42:A0:3B:70:15:60（锁 5G）、cloned-mac-address=permanent
   （真实 MAC）、powersave=0。若重启后同 MAC 握手失败（AP 挂起），临时
   nmcli con mod zZ 802-11-wireless.cloned-mac-address random && nmcli con up zZ。
+
+## 第三轮：2.4G 广播/ARP 丢失驱动根治（2026-12-31）
+### 根因
+Marlin3E 固件每次关联后清掉 WIFI_CMD_NOTIFY_IP_ACQUIRED 登记的 IP，并丢弃广播/组播帧
+直到主机重发通知。原驱动在两个时机发通知：NETDEV_UP inetaddr 事件（main.c，直接发命令，
+notifier 上下文有风险）与连接上报（cfg80211.c sprdwl_report_connection→sprdwl_renotify_ipv4）。
+2.4G 下固件在关联完成后异步清理，把这两个时机都冲掉 → 广播/ARP 全丢（5G 时序恰好正常）。
+
+### 补丁（3 个文件，均基于我此前两个补丁之上）
+- unisocwifi/sprdwl.h：struct sprdwl_vif 增加 `struct delayed_work ipv4_renotify_dwork;`
+  + 声明 sprdwl_init_ipv4_renotify / sprdwl_schedule_ipv4_renotify。
+- unisocwifi/cfg80211.c：
+  * `sprdwl_ipv4_renotify_work`（delayed work，调 sprdwl_renotify_ipv4——后者只排队
+    SPRDWL_WORK_NOTIFY_IP 到驱动自有 workqueue，不直接发命令）；
+  * `sprdwl_init_ipv4_renotify`（INIT_DELAYED_WORK）/ `sprdwl_schedule_ipv4_renotify`
+    （mod_delayed_work(system_wq, 500ms)，SPRDWL_IPV4_RENOTIFY_DELAY_MS=500）；
+  * sprdwl_report_connection 成功路径：renotify 后追加 schedule（覆盖关联后固件清理的窗口）。
+- unisocwifi/main.c：
+  * vif 创建处（sprdwl_add_iface 内）INIT；
+  * sprdwl_inetaddr_event NETDEV_UP：保留原直接通知，追加 schedule（不新增 notifier 内的命令发送）；
+  * sprdwl_uninit（ndo_uninit）：cancel_delayed_work_sync。
+设计要点：delayed work 只做 rcu 读+排队，真正的固件命令仍在驱动 workqueue 上发；
+IP 在关联前已配好 → NETDEV_UP 通知被固件清理 → 500ms 后补发修复；
+IP 在关联后才配（DHCP）→ NETDEV_UP 通知本身在清理之后，直接生效；roam 场景由 report_connection 覆盖。
+
+### 构建（沿用第三轮流程）
+盒子 /home/omo/wifi-drv/uwe5621ds-armbian-driver：上传 3 个文件 → make（对象重建，
+modpost 仍按预期失败）→ /tmp/fixmodo.py（读 .sprdwl_ng.mod.o.cmd 生成编译命令，
+含 -DMODULE + KBUILD_MODNAME 修正）→ sh /tmp/modocmd.sh → ld -r -T module.lds →
+installko.sh 安装。新模块备份链：sprdwl_ng.ko.orig-tuning3（本轮安装前的工作版）/
+.orig-tuning2（第一轮 ioctl 版）/ .orig-tuning（ophub 原版）。
+
+### 验证（2.4G，band=bg，全程无盒子侧手工操作）
+- 开机 #2（09:54 自动连 2.4G ch1）：主机动态 ARP 自动解析成功（无需静态 ARP/手工通知），
+  首轮 ping 因 2.4G 拥塞+PS 唤醒偏慢（~2-3s 内 ARP 完成），随后 ping 5/5、TCP22 通。
+- 开机 #3（09:56 自动连 2.4G）：清 ARP 后 ping 5/5 一次通过、TCP22 通。连续 ≥2 次 reboot 通过。
+- 5G（band=a，BSSID ...60 ch44）：动态 ARP 正常、ping 5/5、TCP22 通。
+- 对比：修复前该场景 ARP 永久失败（零广播帧），仅手工 ip addr del/add 触发 NETDEV_UP 才能恢复。
+
+### 收尾
+- zZ profile 已恢复：band/bssid 空（双频自动）、powersave=0（default）、cloned-mac=permanent。
+- 备注：AP 会在盒子硬重启后短暂"挂起"刚断开的真实 MAC（关联成功但握手数据帧被丢），
+  症状为重启后 WiFi 连不上（no-secrets 误报）；等待数分钟至半小时自愈，或临时
+  nmcli con mod zZ 802-11-wireless.cloned-mac-address random && nmcli con up zZ 自救。

@@ -9,12 +9,14 @@
 |---|---|---|
 | `patches/0001-sprdwl_ng-ndo_siocdevprivate-backport.patch` | Linux ≥6.18 不再把 `SIOCDEVPRIVATE` 转发给 `ndo_do_ioctl`，补上 `ndo_siocdevprivate` 转发，使 `SETSUSPENDMODE` 等私有 ioctl 可用 | 否（只是把旧通道接回） |
 | `patches/0002-sprdwl_ng-force_awake-param.patch` | 新增 `force_awake` 模块参数（拒绝固件睡眠请求） | 默认 0，不启用 |
+| `patches/0003-sprdwl_ng-ipv4-renotify-delay.patch` | 关联/获取 IP 后延迟 500ms 重发 `WIFI_CMD_NOTIFY_IP_ACQUIRED`，修复 2.4G 下固件丢弃广播/ARP 的时序竞态 | 是（修复 2.4G 收不到 ARP） |
 
 应用方式（在驱动源码根目录）：
 
 ```sh
 patch -p1 < 0001-sprdwl_ng-ndo_siocdevprivate-backport.patch
 patch -p1 < 0002-sprdwl_ng-force_awake-param.patch
+patch -p1 < 0003-sprdwl_ng-ipv4-renotify-delay.patch
 ```
 
 > **重要**：`force_awake=1` 经实测**有害**——开机约 1 小时后固件进入深睡，ping 全面恶化到 100–170ms。参数保留是为记录实验，**不要在生产配置里启用**（`modprobe.d` 里也不要写）。后续真正有用的是 `uwe5621_bsp_sdio` 的 `rx_busy_poll_n=800`（模块自带参数，无需重编）。
