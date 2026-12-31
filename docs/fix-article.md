@@ -415,6 +415,65 @@ options uwe5621_bsp_sdio sdio_host=d0070000.mmc rx_busy_poll_n=800
 
 （另：该 AP 在盒子硬重启后会短暂“挂起”刚断开的真实 MAC，表现为关联成功但握手数据帧被丢；等几分钟自愈，或临时用随机克隆 MAC 重连。）
 
+### 5.7 固件升级：换掉旧固件，~100ms 尖峰与“越跑越抖”一起消失
+
+即使主机侧调优到最好（p50 2.7–4ms），旧固件下仍有约 10% 的 ~104ms 尖峰；而且连续运行 3 小时后会明显退化——同样 3 分钟双向 ping（900 包 × 0.2s，5G ch44）：
+
+| 阶段 | 主机→盒子 p75 / p95 / ≥100ms | 盒子→主机 p75 / p95 / ≥100ms |
+|---|---|---|
+| 刚开机 | 4.28 / 105 ms / 8.7% | 7.75 / 204 ms / 17.0% |
+| 运行 3 小时后 | 106 / 396 ms / 36.3% | 100 / 307 ms / 25.3% |
+
+既然瓶颈在固件，就对比了不同仓库里同一颗芯片（`uwe5623_marlin3E_ott`）的 `wcnmodem.bin`：
+
+| 来源 | 格式 | 大小（字节） | Platform Version |
+|---|---|---|---|
+| 原机 / hanjiang2022、30395597 仓库 | WCNM | 813056 | MARLIN3E_TRUNK_W21.10.3 |
+| 盒子 `/lib/firmware/uwe5622/wcnmodem-38222.bin` | WCNM | 1753088 | MARLIN3E_20A_W21.03.3 |
+| armbian/uwe5622、KryptonLee、NullYing 的 `.hex`（解码后） | WCNM | 1779712 | MARLIN3E_20A_W20.18.4 |
+| khadas / senevo | WCNM | 815616 | MARLIN3E_20A_W21.36.3 |
+| atdx/wifi-uwe5621-devmfc | WCNM | 830976 | MARLIN3E_20A_W22.47.2 |
+| **CoreELEC/uwe5621ds `BSP/fw/wcnmodem.bin`** | **WCNE** | **831488** | **MARLIN3E_20A_W23.03.2**（2023-01-17，最新） |
+| CoreELEC `BSP/fw/wcnmodem_usb.bin` | WCNE | 836096 | MARLIN3E_TRUNK_W21.44.5（USB 接口版，不适用） |
+
+CoreELEC 的 `wcnmodem.bin` 是 **WCNE 组合镜像**（4 张子镜像），MD5 `f8f3ae27fc47d137f74844237c16c5e5`。ophub 内核驱动的 `wcn_boot.c` 本来就有 WCNE 解析分支（`IMG_HEAD_MAGIC_COMBINE`），所以**驱动不用改**，替换文件重启即可：
+
+```bash
+sudo cp -a /lib/firmware/uwe5621ds/wcnmodem.bin /lib/firmware/uwe5621ds/wcnmodem.bin.bak-orig
+curl -fL -o /tmp/wcnmodem-W23.03.2.bin \
+  https://raw.githubusercontent.com/CoreELEC/uwe5621ds/uwe5621ds/BSP/fw/wcnmodem.bin
+md5sum /tmp/wcnmodem-W23.03.2.bin   # 应为 f8f3ae27fc47d137f74844237c16c5e5
+sudo cp /tmp/wcnmodem-W23.03.2.bin /lib/firmware/uwe5621ds/wcnmodem.bin
+sudo reboot
+```
+
+（仓库里的 `scripts/install-firmware.sh` 封装了下载/校验/备份/安装。）
+
+开机 dmesg 确认：
+
+```text
+WCN: marlin_firmware_parse_image imagepack is WCNE type,need parse it
+WCN: combin_img 4 marlin_firmware_write finish and successful
+WCN: WCND at cmd read:WCN_VER:Platform Version:MARLIN3E_20A_W23.03.2~Project Version:uwe5623_marlin3E_ott~01-17-2023 13:32:44~
+WCN: then marlin download finished and run ok
+```
+
+实测（3 分钟双向 ping，900 包 × 0.2s，刚开机）：
+
+| 指标 | 旧固件 W21.10.3 | **新固件 W23.03.2** |
+|---|---|---|
+| 主机→盒子 p50 / p95 / max | 3.34 / 105 / 108 ms | **3.43 / 9.73 / 28.0 ms** |
+| 主机→盒子 ≥100ms | 8.7% | **0** |
+| 盒子→主机 p50 / p95 / max | 4.05 / 204 / 616 ms | **4.62 / 10.4 / 39.4 ms** |
+| 盒子→主机 ≥100ms | 17.0% | **0** |
+| 丢包（两个方向） | 1 + 2 | **0 + 0** |
+
+后续验证：5G（临时锁 band=a）30 秒 150 包 max 6.3ms；恢复双频自动后重启自动选 5G ch44，150 包 max 7.4ms；2.4G 下动态 ARP/SSH 正常（5.6 的驱动补丁继续有效）。重启两次均稳定加载。
+
+回退：`sudo cp /lib/firmware/uwe5621ds/wcnmodem.bin.bak-orig /lib/firmware/uwe5621ds/wcnmodem.bin && sudo reboot`。
+
+> 详细版本对比与安装脚本见 [firmware/README.md](../firmware/README.md)。目前找到的版本里 W23.03.2 是最新的；未在公开仓库找到更新的同芯片固件。
+
 ---
 
 ## 六、注意事项
@@ -435,6 +494,8 @@ sudo nmcli connection modify zZ wifi.band a && sudo nmcli connection up zZ
 
 4. 回退 DT 修改：把备份的 DTB 和 uEnv.txt 拷回并重启即可。
 
+5. 固件升级后回退：`sudo cp /lib/firmware/uwe5621ds/wcnmodem.bin.bak-* /lib/firmware/uwe5621ds/wcnmodem.bin && sudo reboot`（原固件 W21.10.3 的 MD5 为 `35f143a6b75e14a8fbc03cbe24669dcc`；新固件 W23.03.2 为 `f8f3ae27fc47d137f74844237c16c5e5`）。
+
 ---
 
 ## 七、参考资料
@@ -448,3 +509,4 @@ sudo nmcli connection modify zZ wifi.band a && sudo nmcli connection up zZ
 - [Jielun01a/s905l2-ttl-armbian M302A WiFi 蓝牙开机修复踩坑记录](https://github.com/Jielun01a/s905l2-ttl-armbian/blob/main/docs/M302A-WiFi蓝牙开机修复踩坑记录.md)
 - [30395597/uwe5621ds-wifi-bt ROOT-CAUSE](https://github.com/30395597/uwe5621ds-wifi-bt/blob/main/docs/ROOT-CAUSE.md)
 - [beity.fun 咪咕盒子 MGV2000-KLV5_GD 无线驱动篇](http://blog.beity.fun/index.php/archives/1174/)
+- [CoreELEC/uwe5621ds](https://github.com/CoreELEC/uwe5621ds)：`BSP/fw/wcnmodem.bin`（MARLIN3E_20A_W23.03.2）来源

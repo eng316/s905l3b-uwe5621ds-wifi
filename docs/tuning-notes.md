@@ -203,3 +203,45 @@ installko.sh 安装。新模块备份链：sprdwl_ng.ko.orig-tuning3（本轮安
 - 备注：AP 会在盒子硬重启后短暂"挂起"刚断开的真实 MAC（关联成功但握手数据帧被丢），
   症状为重启后 WiFi 连不上（no-secrets 误报）；等待数分钟至半小时自愈，或临时
   nmcli con mod zZ 802-11-wireless.cloned-mac-address random && nmcli con up zZ 自救。
+
+---
+
+## 固件升级：W23.03.2 解决 ~100ms 尖峰与运行退化（2026-12-31 下午）
+
+### 背景数据（旧固件 W21.10.3，3 分钟双向 ping，900×0.2s，5G ch44）
+- 刚开机：主机→盒子 p50 3.34 / p75 4.28 / p90 82.4 / p95 105 / max 108 ms，≥100ms 8.7%；
+  盒子→主机 p50 4.05 / p75 7.75 / p95 204 / max 616 ms，≥100ms 17.0%；丢包 0+2。
+- 运行 3 小时 18 分：主机→盒子 p50 4.36 / p75 106 / p95 396 / max 432 ms，≥100ms 36.3%；
+  盒子→主机 p50 4.00 / p75 100 / p95 307 / max 507 ms，≥100ms 25.3%；丢包 1+1。
+- 结论：主机侧调优压不掉 ~100ms 尖峰，且随 uptime 退化（与固件内部省电状态相关）。
+
+### 固件版本对比（wcnmodem.bin，同一 Marlin3E 芯片 `uwe5623_marlin3E_ott`）
+| 来源 | 格式 | 大小 | Platform Version | 备注 |
+|---|---|---|---|---|
+| 盒子原固件 / hanjiang2022 / 30395597 | WCNM | 813056 | MARLIN3E_TRUNK_W21.10.3 | 2021，原问题版本 |
+| 盒子 uwe5622/wcnmodem-38222.bin | WCNM | 1753088 | MARLIN3E_20A_W21.03.3 | 更旧 |
+| armbian/uwe5622、KryptonLee、NullYing .hex | WCNM | 1779712 | MARLIN3E_20A_W20.18.4 | 更旧 |
+| khadas / senevo | WCNM | 815616 | MARLIN3E_20A_W21.36.3 | 更旧 |
+| atdx/wifi-uwe5621-devmfc | WCNM | 830976 | MARLIN3E_20A_W22.47.2 | 更旧 |
+| **CoreELEC/uwe5621ds BSP/fw/wcnmodem.bin** | **WCNE** | **831488** | **MARLIN3E_20A_W23.03.2** | 2023-01-17，最新；also uwe5631-aml、oe-alliance |
+| CoreELEC wcnmodem_usb.bin | WCNE | 836096 | MARLIN3E_TRUNK_W21.44.5 | USB 接口版，不适用 |
+
+- 扫描了 10+ 个 UWE5621 相关仓库，W23.03.2 是最新版本。
+- 盒子 uwe5622/wcnmodem.bin 是 Marlin3 lite（sc2355）固件，不是本芯片。
+
+### 安装与验证
+- 备份原固件：`/lib/firmware/uwe5621ds/wcnmodem.bin.bak-2103`（md5 35f143a6…）；主机备份
+  `target-backup/fw-compare/box-now-wcnmodem-W23.03.2.bin`（新固件 md5 f8f3ae27fc47d137f74844237c16c5e5）。
+- 驱动无需改动：`wcn_boot.c` 的 `marlin_firmware_write` 有 WCNE 分支；dmesg：
+  `imagepack is WCNE type`、`combin_img 4 ... successful`、
+  `WCN_VER:Platform Version:MARLIN3E_20A_W23.03.2~Project Version:uwe5623_marlin3E_ott~01-17-2023 13:32:44~`、
+  `then marlin download finished and run ok`。
+- 重启 #1（13:00，自动连 2.4G ch1，真实 MAC/IP .12）：
+  - 主机→盒子：0 丢包，min 1.61 / p50 3.43 / p75 4.92 / p90 7.55 / p95 9.73 / p99 16.9 / max 28.0 ms，≥100ms 0；
+  - 盒子→主机：0 丢包，min 2.21 / p50 4.62 / p75 6.36 / p90 8.41 / p95 10.4 / p99 17.1 / max 39.4 ms，≥100ms 0；
+  - 2.4G 动态 ARP 解析正常（无静态 ARP）、TCP22 通（补丁 0003 仍有效）。
+- 5G（band=a 临时）：30s 150 包 min 1.95 / avg 3.62 / max 6.28 ms；ARP/ping/TCP22 正常。
+- 恢复双频自动 / powersave default / cloned-mac permanent；重启 #2 自动连 5G ch44：
+  150 包 p50 5.39 / p95 6.40 / p99 7.03 / max 7.42 ms，0 丢包，TCP22 通。
+- 回退：`cp /lib/firmware/uwe5621ds/wcnmodem.bin.bak-2103 /lib/firmware/uwe5621ds/wcnmodem.bin && reboot`。
+- 长期退化观察：后台 fw-monitor（30min / 1h / 2h / 3h 各一次 3 分钟双向 ping）结果见下。
