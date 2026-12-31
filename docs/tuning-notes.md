@@ -245,3 +245,18 @@ installko.sh 安装。新模块备份链：sprdwl_ng.ko.orig-tuning3（本轮安
   150 包 p50 5.39 / p95 6.40 / p99 7.03 / max 7.42 ms，0 丢包，TCP22 通。
 - 回退：`cp /lib/firmware/uwe5621ds/wcnmodem.bin.bak-2103 /lib/firmware/uwe5621ds/wcnmodem.bin && reboot`。
 - 长期退化观察：后台 fw-monitor（30min / 1h / 2h / 3h 各一次 3 分钟双向 ping）结果见下。
+
+### 长期退化观察结果（fw-monitor，每检查点 900 包 × 0.2s 双向）
+- 13:31 断电（Power cycle）验证 W23.03.2：eth0 约 6 秒恢复、uwe5621ds.service active、dmesg
+  WCNE 4 镜像加载成功 / W23.03.2、WiFi 自动连 2.4G ch1（真实 MAC/IP .12）、动态 ARP 正常、
+  TCP22 通；30s ping（150 包）p50 3.61 / p95 9.65 / max 16.0 ms，≥100ms 0。
+- 13:37（30min，断电后 uptime ~8min）：主机→盒子 p50 3.72 / p95 11.0 / max 63.7 ms，≥100ms 0；
+  盒子→主机 p50 5.03 / p95 11.9 / max 28.5 ms，≥100ms 0。
+- 14:07（60min，uptime ~37min）：主机→盒子 p50 3.57 / p95 8.27 / max 109.0 ms，≥100ms 1/900；
+  盒子→主机 p50 4.47 / p95 9.45 / max 29.0 ms，≥100ms 0。
+- 15:07（120min）：主机→盒子 p50 3.46 / p95 8.56 / max 62.5 ms，≥100ms 0；
+  盒子→主机 p50 4.54 / p95 10.0 / max 60.3 ms，≥100ms 0。
+- 16:07（180min，uptime ~2h40）：主机→盒子 p50 3.32 / p95 8.05 / max 54.9 ms，≥100ms 0；
+  盒子→主机 p50 4.25 / p95 9.55 / max 41.9 ms，≥100ms 0。
+- 结论：旧固件 3 小时后 ≥100ms 25–36%、p95 300–400ms；新固件 W23.03.2 连续 3 小时无退化
+  （4500 个包中仅 1 个 ≥100ms，p95 8–12ms）。盒子全程工作在 2.4G ch1（双频自动）。

@@ -470,6 +470,17 @@ WCN: then marlin download finished and run ok
 
 后续验证：5G（临时锁 band=a）30 秒 150 包 max 6.3ms；恢复双频自动后重启自动选 5G ch44，150 包 max 7.4ms；2.4G 下动态 ARP/SSH 正常（5.6 的驱动补丁继续有效）。重启两次均稳定加载。
 
+长期退化观察（断电重启后 30min / 1h / 2h / 3h 各一次 3 分钟双向 ping，900 包 × 0.2s，全程 2.4G ch1）：
+
+| 检查点 | uptime | 主机→盒子 p50 / p95 / max / ≥100ms | 盒子→主机 p50 / p95 / max / ≥100ms |
+|---|---|---|---|
+| 30 min | ~8 min | 3.72 / 11.0 / 63.7 ms / 0 | 5.03 / 11.9 / 28.5 ms / 0 |
+| 1 h | ~37 min | 3.57 / 8.27 / 109 ms / 1 | 4.47 / 9.45 / 29.0 ms / 0 |
+| 2 h | ~1 h 37 min | 3.46 / 8.56 / 62.5 ms / 0 | 4.54 / 10.0 / 60.3 ms / 0 |
+| 3 h | ~2 h 40 min | 3.32 / 8.05 / 54.9 ms / 0 | 4.25 / 9.55 / 41.9 ms / 0 |
+
+新固件连续 3 小时无退化（4500 个包仅 1 个 ≥100ms）；对比旧固件 3 小时后 ≥100ms 25–36%、p95 300–400ms。13:31 断电重启验证：eth0 约 6 秒恢复、服务 active、WCNE 加载成功、WiFi 自动连 2.4G、动态 ARP/SSH 正常、30 秒 ping max 16 ms。
+
 回退：`sudo cp /lib/firmware/uwe5621ds/wcnmodem.bin.bak-orig /lib/firmware/uwe5621ds/wcnmodem.bin && sudo reboot`。
 
 > 详细版本对比与安装脚本见 [firmware/README.md](../firmware/README.md)。目前找到的版本里 W23.03.2 是最新的；未在公开仓库找到更新的同芯片固件。

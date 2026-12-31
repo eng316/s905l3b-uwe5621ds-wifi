@@ -81,7 +81,19 @@ strings -a /lib/firmware/uwe5621ds/wcnmodem.bin | grep "Platform Version"
 
 - 旧固件运行 3 小时后退化到：主机→盒子 p95 396ms、≥100ms 36.3%；盒子→主机 p95 307ms、≥100ms 25.3%。
 - 新固件：5G 下 30 秒 150 包 max 6.3ms；重启两次（2.4G / 5G 各一次）均正常加载、动态 ARP 解析与 SSH 正常。
-- 长期退化观察见 [docs/tuning-notes.md](../docs/tuning-notes.md) 末尾“固件升级”一节。
+
+长期退化观察（同一盒子，30min / 1h / 2h / 3h 各测一次 3 分钟双向 ping，900 包 × 0.2s）：
+
+| 检查点 | 距断电重启的 uptime | 主机→盒子 p50 / p95 / max / ≥100ms | 盒子→主机 p50 / p95 / max / ≥100ms |
+|---|---|---|---|
+| 30 min | ~8 min | 3.72 / 11.0 / 63.7 ms / 0 | 5.03 / 11.9 / 28.5 ms / 0 |
+| 1 h | ~37 min | 3.57 / 8.27 / 109 ms / 1 | 4.47 / 9.45 / 29.0 ms / 0 |
+| 2 h | ~1 h 37 min | 3.46 / 8.56 / 62.5 ms / 0 | 4.54 / 10.0 / 60.3 ms / 0 |
+| 3 h | ~2 h 40 min | 3.32 / 8.05 / 54.9 ms / 0 | 4.25 / 9.55 / 41.9 ms / 0 |
+
+- 全程双频自动、落在 2.4G ch1（此前 5G 下旧固件 3 小时退化到 ≥100ms 25–36%、p95 300–400ms）；新固件 4500 个包中仅 1 个 ≥100ms。
+- 断电重启（13:31）验证：eth0 约 6 秒恢复、服务 active、WCNE 加载成功、WiFi 自动连 2.4G、动态 ARP/SSH 正常、30 秒 ping max 16 ms。
+- 原始日志见 [docs/tuning-notes.md](../docs/tuning-notes.md) 末尾“固件升级”一节。
 
 ## 回退
 

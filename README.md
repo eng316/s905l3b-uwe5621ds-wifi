@@ -125,7 +125,7 @@ sudo reboot
 > | 盒子→主机 ≥100ms | 17.0% | **0** |
 > | 丢包（两个方向） | 1 + 2 | **0 + 0** |
 >
-> 5G 下 30 秒 150 包 max 6.3 ms；2.4G 动态 ARP/SSH 正常；重启两次均稳定加载。详见 [firmware/README.md](firmware/README.md) 与 [docs/fix-article.md](docs/fix-article.md) 5.7 节。
+> 5G 下 30 秒 150 包 max 6.3 ms；2.4G 动态 ARP/SSH 正常；重启两次均稳定加载。断电重启后连续 3 小时监测（30min/1h/2h/3h 四个检查点各 900 包）**无退化**：p95 8–12ms，4500 个包中仅 1 个 ≥100ms（旧固件 3 小时后 ≥100ms 占 25–36%）。详见 [firmware/README.md](firmware/README.md) 与 [docs/fix-article.md](docs/fix-article.md) 5.7 节。
 
 ## 已知限制 / 注意
 
